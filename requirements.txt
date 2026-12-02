@@ -1,8 +1,17 @@
+# Thư viện cho dự án Dự đoán sinh viên bỏ học (Nhóm 11)
+# Cài: pip install -r requirements.txt
+#
+# scikit-learn và xgboost GHIM CỐ ĐỊNH: models/*.joblib được lưu bằng đúng 2 phiên bản này.
+# Nạp mô hình bằng phiên bản khác có thể lỗi hoặc cho kết quả sai (sklearn sẽ cảnh báo InconsistentVersionWarning).
+# Muốn đổi phiên bản: báo cả nhóm, Mạnh huấn luyện lại (python train.py) rồi mới đổi ở đây.
+
+scikit-learn==1.9.1
+xgboost==3.4.1
+
+# Các thư viện còn lại không ảnh hưởng tới file mô hình, giữ mức tối thiểu
 streamlit>=1.40
 pandas>=2.0
 numpy>=1.24
-scikit-learn>=1.3
-xgboost>=2.0
 shap>=0.44
 plotly>=5.18
 matplotlib>=3.7
