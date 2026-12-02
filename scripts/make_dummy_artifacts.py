@@ -37,10 +37,18 @@ N_TEST, N_POS = 885, 284   # cỡ tập test giả định, chỉ để dựng g
 
 
 def load_raw_or_none() -> pd.DataFrame | None:
-    if not config.DATA_RAW.exists():
-        return None
-    df = pd.read_csv(config.DATA_RAW, sep=None, engine="python")
-    df.columns = df.columns.str.strip()
+    # T1 hiện đưa file lên với tên raw_dataset.csv; config quy ước tên dataset.csv.
+    # Hỗ trợ cả hai tên trong phạm vi script của Linh, không sửa src/config.py của Mạnh.
+    source = config.DATA_RAW
+    if not source.exists():
+        alternative = source.with_name("raw_dataset.csv")
+        if alternative.exists():
+            source = alternative
+        else:
+            return None
+
+    df = pd.read_csv(source, sep=None, engine="python")
+    df.columns = df.columns.str.replace("^\\ufeff", "", regex=True).str.strip()
     return df
 
 
