@@ -39,6 +39,7 @@ METRICS_JSON = RESULTS_DIR / "metrics.json"                           # L1 giả
 TEST_PREDICTIONS_CSV = RESULTS_DIR / "test_predictions.csv"           # L1 giả · L5/M6 thật · tính năng 2, 3
 FEATURE_IMPORTANCE_CSV = RESULTS_DIR / "feature_importance.csv"       # L1 giả · L5/M6 thật · tính năng 7
 IMBALANCE_EXPERIMENT_CSV = RESULTS_DIR / "imbalance_experiment.csv"   # M4 · tính năng 2 (mục mất cân bằng)
+FIGURES_DIR = RESULTS_DIR / "figures"
 
 # ---------- Ngưỡng ----------
 DEFAULT_DECISION_THRESHOLD = 0.5   # ngưỡng mặc định để tính metrics.json

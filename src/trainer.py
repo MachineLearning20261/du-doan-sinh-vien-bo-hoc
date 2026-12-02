@@ -12,10 +12,15 @@ Phục vụ   : Lõi · tính năng 2 (mục mất cân bằng đọc imbalance_
 """
 from __future__ import annotations
 
+from pathlib import Path
+
+import joblib
 import pandas as pd
+from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
 from src import config
+from src.preprocessor import build_preprocessor, check_columns
 
 MODEL_NAMES = ("lr", "rf", "xgb")
 
@@ -51,11 +56,24 @@ class ModelTrainer:
         - "auto" : lr, rf dùng class_weight="balanced"; xgb dùng scale_pos_weight = (số mẫu 0) / (số mẫu 1)
         (M2: viết cho "lr" trước · M3: thêm "rf", "xgb")
         """
-        raise NotImplementedError("TODO (Mạnh, M2–M3)")
+        if balancing not in ("none", "auto"):
+            raise ValueError(f"balancing phải là 'none' hoặc 'auto', nhận được '{balancing}'")
+        if name == "lr":
+            model = LogisticRegression(
+                class_weight="balanced" if balancing == "auto" else None,
+                max_iter=2000,
+                random_state=self.random_state,
+            )
+        elif name in ("rf", "xgb"):
+            raise NotImplementedError("TODO (Mạnh, M3)")
+        else:
+            raise ValueError(f"Không biết mô hình '{name}'. Chọn một trong {MODEL_NAMES}")
+        return Pipeline([("preprocessor", build_preprocessor()), ("model", model)])
 
     def train(self, name: str, X: pd.DataFrame, y: pd.Series) -> Pipeline:
         """Huấn luyện với tham số mặc định (bản đầu ở M2, M3)."""
-        raise NotImplementedError("TODO (Mạnh, M2–M3)")
+        check_columns(X)
+        return self.build_pipeline(name, y_train=y).fit(X, y)
 
     def imbalance_experiment(self, X: pd.DataFrame, y: pd.Series) -> pd.DataFrame:
         """M4: so sánh có / không xử lý mất cân bằng bằng cross_validate (StratifiedKFold 5) trên tập train.
@@ -81,4 +99,6 @@ class ModelTrainer:
     @staticmethod
     def save(pipeline: Pipeline, path) -> None:
         """joblib.dump(pipeline, path). Tạo thư mục nếu chưa có."""
-        raise NotImplementedError("TODO (Mạnh, M2)")
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(pipeline, path)
