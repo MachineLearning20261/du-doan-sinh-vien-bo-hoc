@@ -16,11 +16,14 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_validate
 from sklearn.pipeline import Pipeline
 
 from src import config
 from src.preprocessor import build_preprocessor, check_columns
+from xgboost import XGBClassifier
 
 MODEL_NAMES = ("lr", "rf", "xgb")
 
@@ -64,8 +67,28 @@ class ModelTrainer:
                 max_iter=2000,
                 random_state=self.random_state,
             )
-        elif name in ("rf", "xgb"):
-            raise NotImplementedError("TODO (Mạnh, M3)")
+        elif name == "rf":
+            model = RandomForestClassifier(
+                n_estimators=300,
+                class_weight="balanced" if balancing == "auto" else None,
+                n_jobs=-1,
+                random_state=self.random_state,
+            )
+        elif name == "xgb":
+            spw = 1.0
+            if balancing == "auto":
+                if y_train is None:
+                    raise ValueError("XGBoost với balancing='auto' cần y_train để tính scale_pos_weight")
+                spw = float((y_train == 0).sum() / (y_train == 1).sum())   # ≈ 2.1 trên dữ liệu này
+            model = XGBClassifier(
+                n_estimators=300,
+                learning_rate=0.1,
+                max_depth=5,
+                scale_pos_weight=spw,
+                eval_metric="logloss",
+                n_jobs=-1,
+                random_state=self.random_state,
+            )
         else:
             raise ValueError(f"Không biết mô hình '{name}'. Chọn một trong {MODEL_NAMES}")
         return Pipeline([("preprocessor", build_preprocessor()), ("model", model)])
@@ -80,8 +103,31 @@ class ModelTrainer:
 
         Trả về DataFrame cột: model, balancing ("none" / "auto"), recall, precision, f1, roc_auc, pr_auc
         train.py lưu ra config.IMBALANCE_EXPERIMENT_CSV. Vũ hiển thị ở trang 2 (V5).
+
+        - Cùng một cách chia 5 fold cho mọi cấu hình -> so sánh công bằng.
+        - Mỗi fold: Pipeline (cả tiền xử lý) fit lại trên 4/5, chấm điểm trên 1/5 còn lại -> không rò rỉ.
+        - Chỉ số = trung bình 5 fold, ngưỡng 0.5 cho recall / precision / f1. Lớp dương = Bỏ học (1).
         """
-        raise NotImplementedError("TODO (Mạnh, M4)")
+        check_columns(X)
+        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=self.random_state)
+        scoring = {
+            "recall": "recall",
+            "precision": "precision",
+            "f1": "f1",
+            "roc_auc": "roc_auc",
+            "pr_auc": "average_precision",   # diện tích dưới đường Precision–Recall
+        }
+        rows = []
+        for name in MODEL_NAMES:
+            for balancing in ("none", "auto"):
+                pipe = self.build_pipeline(name, y_train=y, balancing=balancing)
+                scores = cross_validate(pipe, X, y, cv=cv, scoring=scoring, n_jobs=1)
+                rows.append({
+                    "model": name,
+                    "balancing": balancing,
+                    **{metric: round(float(scores[f"test_{metric}"].mean()), 4) for metric in scoring},
+                })
+        return pd.DataFrame(rows, columns=["model", "balancing", *scoring])
 
     def tune(self, name: str, X: pd.DataFrame, y: pd.Series, n_iter: int = 20) -> Pipeline:
         """M5: RandomizedSearchCV với PARAM_SPACES[name].
