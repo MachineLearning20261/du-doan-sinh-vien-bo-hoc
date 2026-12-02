@@ -1,16 +1,14 @@
 """
-Tạo mô hình giả và file kết quả giả đúng định dạng quy ước,
-để nhóm app (Tiến, Dũng, Vũ) làm giao diện ngay từ Ngày 1 mà không phải chờ mô hình thật.
+Tạo mô hình giả và các file kết quả giả theo đúng quy ước của dự án.
 
 Phụ trách : Linh
-Việc      : L1 (Ngày 1) chạy script, kiểm tra 4 file sinh ra, đẩy lên repo
-Tiên quyết: T1 (repo có data/raw/dataset.csv)
-Mở khóa   : L2, T3, D3, V2, V4
-Chạy      : python scripts/make_dummy_artifacts.py   (ở thư mục gốc dự án)
-Sinh ra   : models/dummy.joblib   (StandardScaler + LogisticRegression thô, nhận DataFrame cột gốc)
-            results/metrics.json, results/test_predictions.csv, results/feature_importance.csv
+Việc      : L1 (Ngày 1)
+Đầu vào   : data/raw/dataset.csv (hoặc raw_dataset.csv)
+Đặc trưng : Chỉ sử dụng 32 cột trong src.preprocessor.FEATURE_COLS.
+Đầu ra    : models/dummy.joblib và 3 file giả trong results/.
 
-Số liệu trong results/ là NGẪU NHIÊN, chỉ để dựng giao diện. train.py (M6) sẽ ghi đè bằng số thật.
+Lưu ý: Các số liệu trong results/ chỉ phục vụ dựng giao diện, không phải kết quả thực nghiệm.
+train.py sẽ ghi đè bằng kết quả thật khi quy trình huấn luyện hoàn tất.
 """
 from __future__ import annotations
 
@@ -25,20 +23,31 @@ import joblib  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from sklearn.linear_model import LogisticRegression  # noqa: E402
-from sklearn.metrics import (average_precision_score, confusion_matrix, f1_score,  # noqa: E402
-                             precision_score, recall_score, roc_auc_score)
+from sklearn.metrics import (  # noqa: E402
+    average_precision_score,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+)
 from sklearn.pipeline import Pipeline  # noqa: E402
 from sklearn.preprocessing import StandardScaler  # noqa: E402
 
 from src import config  # noqa: E402
-from src.preprocessor import BINARY_COLS, NUMERIC_COLS, ONE_HOT_COLS, ORDINAL_COLS  # noqa: E402
+from src.preprocessor import FEATURE_COLS, check_columns  # noqa: E402
 
-N_TEST, N_POS = 885, 284   # cỡ tập test giả định, chỉ để dựng giao diện
+# 885 dòng tương ứng kích thước test 20% của 4.424 sinh viên.
+# 284 mẫu Dropout xấp xỉ tỷ lệ lớp Dropout trong dataset, chỉ dùng tạo dữ liệu giao diện.
+N_TEST, N_POSITIVE = 885, 284
 
 
 def load_raw_or_none() -> pd.DataFrame | None:
-    # T1 hiện đưa file lên với tên raw_dataset.csv; config quy ước tên dataset.csv.
-    # Hỗ trợ cả hai tên trong phạm vi script của Linh, không sửa src/config.py của Mạnh.
+    """Đọc dataset, hỗ trợ tên dataset.csv và raw_dataset.csv.
+
+    sep=None giúp nhận diện cả dấu phẩy và dấu chấm phẩy; utf-8-sig loại BOM.
+    strip() loại khoảng trắng/tab thừa trong header.
+    """
     source = config.DATA_RAW
     if not source.exists():
         alternative = source.with_name("raw_dataset.csv")
@@ -47,78 +56,108 @@ def load_raw_or_none() -> pd.DataFrame | None:
         else:
             return None
 
-    df = pd.read_csv(source, sep=None, engine="python")
-    df.columns = df.columns.str.replace("^\\ufeff", "", regex=True).str.strip()
+    df = pd.read_csv(source, sep=None, engine="python", encoding="utf-8-sig")
+    df.columns = df.columns.astype(str).str.replace("\ufeff", "", regex=False).str.strip()
     return df
 
 
 def make_dummy_model(df: pd.DataFrame) -> None:
-    """Mọi cột trong dataset đều là số (kể cả cột mã), nên chuẩn hóa thẳng rồi chạy LR."""
-    X = df.drop(columns=config.TARGET_COL)
-    y = (df[config.TARGET_COL] == config.TARGET_POSITIVE).astype(int)
-    pipe = Pipeline([
+    """Huấn luyện dummy Pipeline trên đúng 32 FEATURE_COLS, không dùng 4 cột bị loại."""
+    if config.TARGET_COL not in df.columns:
+        raise ValueError(f"Không tìm thấy cột nhãn '{config.TARGET_COL}' trong dataset.")
+
+    check_columns(df)
+    # Chỉ chọn 32 đặc trưng đã thống nhất trong src/preprocessor.py.
+    X = df[FEATURE_COLS].copy()
+    y = (df[config.TARGET_COL].astype(str).str.strip() == config.TARGET_POSITIVE).astype(int)
+
+    if y.nunique() != 2:
+        raise ValueError("Target cần có cả hai lớp sau khi quy đổi: Dropout và không Dropout.")
+    if X.isna().any().any():
+        raise ValueError("FEATURE_COLS có giá trị thiếu; cần kiểm tra dữ liệu trước khi tạo dummy model.")
+
+    pipeline = Pipeline([
         ("preprocessor", StandardScaler()),
-        ("model", LogisticRegression(class_weight="balanced", max_iter=2000)),
+        ("model", LogisticRegression(class_weight="balanced", max_iter=2000, random_state=config.RANDOM_STATE)),
     ])
-    pipe.fit(X, y)
-    joblib.dump(pipe, config.MODEL_FILES["dummy"])
+    pipeline.fit(X, y)
+
+    config.MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    joblib.dump(pipeline, config.MODEL_FILES["dummy"])
 
 
 def fake_probas(rng: np.random.Generator, y: np.ndarray, strength: float) -> np.ndarray:
     logits = np.where(y == 1, strength, -strength) + rng.normal(0, 1.3, len(y))
-    return 1 / (1 + np.exp(-logits))
+    return 1.0 / (1.0 + np.exp(-logits))
 
 
 def make_fake_results(rng: np.random.Generator, feature_names: list[str]) -> None:
-    y = np.zeros(N_TEST, dtype=int)
-    y[:N_POS] = 1
-    rng.shuffle(y)
-    probas = {"lr": fake_probas(rng, y, 1.4), "rf": fake_probas(rng, y, 1.6), "xgb": fake_probas(rng, y, 1.8)}
+    """Tạo kết quả giả đúng schema; feature_importance chỉ gồm FEATURE_COLS."""
+    y_true = np.zeros(N_TEST, dtype=int)
+    y_true[:N_POSITIVE] = 1
+    rng.shuffle(y_true)
 
-    preds = pd.DataFrame({"y_true": y, **{f"proba_{k}": v.round(4) for k, v in probas.items()}})
-    preds.to_csv(config.TEST_PREDICTIONS_CSV, index=False)
+    probas = {
+        "lr": fake_probas(rng, y_true, 1.4),
+        "rf": fake_probas(rng, y_true, 1.6),
+        "xgb": fake_probas(rng, y_true, 1.8),
+    }
 
-    metrics = {}
-    for name, p in probas.items():
-        pred = (p >= config.DEFAULT_DECISION_THRESHOLD).astype(int)
+    config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    predictions = pd.DataFrame({
+        "y_true": y_true,
+        **{f"proba_{name}": values.round(4) for name, values in probas.items()},
+    })
+    predictions.to_csv(config.TEST_PREDICTIONS_CSV, index=False)
+
+    metrics: dict[str, dict] = {}
+    for name, probability in probas.items():
+        y_pred = (probability >= config.DEFAULT_DECISION_THRESHOLD).astype(int)
         metrics[name] = {
-            "recall": round(float(recall_score(y, pred)), 4),
-            "precision": round(float(precision_score(y, pred)), 4),
-            "f1": round(float(f1_score(y, pred)), 4),
-            "roc_auc": round(float(roc_auc_score(y, p)), 4),
-            "pr_auc": round(float(average_precision_score(y, p)), 4),
-            "confusion_matrix": confusion_matrix(y, pred).tolist(),   # [[TN, FP], [FN, TP]]
+            "recall": round(float(recall_score(y_true, y_pred, zero_division=0)), 4),
+            "precision": round(float(precision_score(y_true, y_pred, zero_division=0)), 4),
+            "f1": round(float(f1_score(y_true, y_pred, zero_division=0)), 4),
+            "roc_auc": round(float(roc_auc_score(y_true, probability)), 4),
+            "pr_auc": round(float(average_precision_score(y_true, probability)), 4),
+            "confusion_matrix": confusion_matrix(y_true, y_pred, labels=[0, 1]).tolist(),
         }
-    config.METRICS_JSON.write_text(json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8")
+    config.METRICS_JSON.write_text(
+        json.dumps(metrics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
-    n = len(feature_names)
-    rf_imp = rng.dirichlet(np.full(n, 0.5))
-    shap_imp = rf_imp * rng.uniform(0.6, 1.4, n)
-    table = pd.DataFrame({
+    n_features = len(feature_names)
+    rf_importance = rng.dirichlet(np.full(n_features, 0.5))
+    shap_importance = rf_importance * rng.uniform(0.6, 1.4, n_features)
+    importance = pd.DataFrame({
         "feature": feature_names,
-        "rf_importance": rf_imp.round(4),
-        "shap_mean_abs": (shap_imp / shap_imp.sum()).round(4),
-        "lr_coef": rng.normal(0, 0.8, n).round(4),
+        "rf_importance": rf_importance,
+        "shap_mean_abs": shap_importance / shap_importance.sum(),
+        "lr_coef": rng.normal(0, 0.8, n_features),
     }).sort_values("rf_importance", ascending=False)
-    table.to_csv(config.FEATURE_IMPORTANCE_CSV, index=False)
+
+    # Làm tròn sau khi sắp xếp; 32 dòng tương ứng chính xác 32 FEATURE_COLS.
+    importance[["rf_importance", "shap_mean_abs", "lr_coef"]] = importance[
+        ["rf_importance", "shap_mean_abs", "lr_coef"]
+    ].round(4)
+    importance.to_csv(config.FEATURE_IMPORTANCE_CSV, index=False)
 
 
 def main() -> None:
     rng = np.random.default_rng(config.RANDOM_STATE)
-    config.MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-
     df = load_raw_or_none()
+    feature_names = FEATURE_COLS
+
     if df is None:
-        print("Chưa có data/raw/dataset.csv -> bỏ qua dummy.joblib, chỉ tạo file kết quả giả.")
-        feature_names = ONE_HOT_COLS + ORDINAL_COLS + BINARY_COLS + NUMERIC_COLS
+        print("Không tìm thấy data/raw/dataset.csv hoặc raw_dataset.csv.")
+        print("Chỉ tạo 3 file kết quả giả; dummy.joblib chưa được tạo.")
     else:
         make_dummy_model(df)
-        feature_names = [c for c in df.columns if c != config.TARGET_COL]
-        print("Đã tạo models/dummy.joblib")
+        print(f"Đã tạo models/dummy.joblib với {len(FEATURE_COLS)} đặc trưng.")
 
     make_fake_results(rng, feature_names)
-    print("Đã tạo results/metrics.json, results/test_predictions.csv, results/feature_importance.csv (số liệu giả)")
+    print("Đã tạo results/metrics.json, results/test_predictions.csv và results/feature_importance.csv.")
+    print(f"feature_importance.csv chứa đúng {len(feature_names)} đặc trưng từ FEATURE_COLS.")
 
 
 if __name__ == "__main__":

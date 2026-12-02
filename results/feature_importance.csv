@@ -1,37 +1,33 @@
 feature,rf_importance,shap_mean_abs,lr_coef
-Curricular units 1st sem (evaluations),0.1617,0.1708,-0.8377
-Unemployment rate,0.1146,0.1003,0.8415
-Scholarship holder,0.0989,0.1045,-1.2394
-Nacionality,0.0708,0.0912,-0.2234
-Mother's qualification,0.0635,0.0823,-0.772
-Curricular units 2nd sem (enrolled),0.0541,0.0442,-1.4866
-Tuition fees up to date,0.0439,0.0591,-0.0187
-Curricular units 2nd sem (approved),0.0435,0.0277,0.3192
-Admission grade,0.0409,0.0298,1.5027
-GDP,0.0377,0.0457,-0.9981
-Educational special needs,0.0278,0.0187,-0.0588
-Father's occupation,0.0252,0.0233,0.2599
-Curricular units 1st sem (grade),0.024,0.0207,0.4809
-Application order,0.0218,0.0184,-1.1818
-Curricular units 2nd sem (without evaluations),0.0217,0.0284,-0.5704
-Age at enrollment,0.0203,0.0214,-0.4087
-Inflation rate,0.0202,0.0233,-1.2126
-Previous qualification (grade),0.02,0.013,0.5002
-Curricular units 1st sem (credited),0.0163,0.0131,-1.3813
-Curricular units 1st sem (without evaluations),0.0152,0.0093,-0.7231
-Application mode,0.0106,0.0069,-1.229
-Daytime/evening attendance,0.0091,0.0101,-0.0066
-Displaced,0.008,0.0082,-0.5351
-Debtor,0.0078,0.0102,0.3409
-Course,0.0067,0.0053,-0.4671
-Curricular units 1st sem (enrolled),0.0065,0.0043,-0.6365
-Curricular units 1st sem (approved),0.0032,0.0028,0.467
-Previous qualification,0.002,0.0024,-0.4866
-Curricular units 2nd sem (credited),0.0015,0.0016,-0.2082
-Gender,0.0014,0.0018,-0.4005
-Curricular units 2nd sem (evaluations),0.0004,0.0003,-0.3955
-Curricular units 2nd sem (grade),0.0004,0.0003,0.66
-Marital status,0.0001,0.0001,-0.2041
-Mother's occupation,0.0001,0.0001,0.1807
-Father's qualification,0.0001,0.0001,-0.2225
-International,0.0,0.0,-0.859
+Curricular units 2nd sem (credited),0.2007,0.1986,-0.2225
+Curricular units 1st sem (enrolled),0.1228,0.1531,-0.0066
+Father's qualification,0.0879,0.0579,-0.7427
+Gender,0.0788,0.0859,0.3886
+Curricular units 2nd sem (without evaluations),0.0671,0.0682,-0.0588
+Age at enrollment,0.0544,0.034,-1.1818
+Inflation rate,0.054,0.0724,-0.0187
+Tuition fees up to date,0.0508,0.0412,0.2425
+Admission grade,0.0345,0.0366,-0.2041
+Displaced,0.0312,0.0194,-0.2265
+Curricular units 2nd sem (evaluations),0.0298,0.0376,0.2599
+Mother's occupation,0.027,0.0341,-0.8157
+Curricular units 1st sem (evaluations),0.0252,0.0213,-0.4866
+Mother's qualification,0.0248,0.0241,0.1724
+Curricular units 1st sem (grade),0.0203,0.0181,-0.2234
+Curricular units 2nd sem (approved),0.0189,0.0245,1.5027
+Application mode,0.0132,0.0169,-0.4195
+Nacionality,0.0113,0.0111,-0.0448
+Previous qualification (grade),0.0099,0.0075,0.0998
+Application order,0.0097,0.0115,-1.229
+Father's occupation,0.0084,0.0101,0.1325
+Curricular units 1st sem (without evaluations),0.0081,0.0056,-0.772
+Curricular units 2nd sem (enrolled),0.004,0.0026,0.1807
+Previous qualification,0.0024,0.0019,-1.8074
+Curricular units 2nd sem (grade),0.0019,0.0023,-0.5351
+Curricular units 1st sem (credited),0.0018,0.0022,-0.4671
+Unemployment rate,0.0005,0.0006,0.3409
+GDP,0.0005,0.0004,-0.4005
+Educational special needs,0.0001,0.0001,0.024
+International,0.0001,0.0001,-1.0255
+Course,0.0001,0.0001,1.0079
+Curricular units 1st sem (approved),0.0,0.0,0.5002
