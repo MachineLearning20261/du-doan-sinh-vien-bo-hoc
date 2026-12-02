@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+.DS_Store
+.streamlit/secrets.toml
+
+# models/ và results/ KHÔNG bị bỏ qua: Streamlit Cloud cần các file này để chạy app.

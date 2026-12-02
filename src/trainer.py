@@ -1,0 +1,84 @@
+"""
+Huấn luyện, thí nghiệm mất cân bằng, tinh chỉnh và chọn mô hình.
+3 mô hình: Logistic Regression (baseline), Random Forest, XGBoost.
+
+Phụ trách : Mạnh
+Việc      : M2 LR baseline (Ngày 1) · M3 RF, XGB (Ngày 2) · M4 thí nghiệm mất cân bằng (Ngày 2)
+            M5 tinh chỉnh (Ngày 3) · M6 chọn mô hình (Ngày 3)
+Tiên quyết: M2 cần M1; M3 cần M2; M4 cần M3; M5 cần M4; M6 cần M5 và L5
+Phục vụ   : Lõi · tính năng 2 (mục mất cân bằng đọc imbalance_experiment.csv)
+Đầu ra    : models/lr.joblib, rf.joblib, xgb.joblib, best_model.joblib, results/imbalance_experiment.csv
+            Mỗi file .joblib là MỘT Pipeline: [("preprocessor", ...), ("model", ...)]
+"""
+from __future__ import annotations
+
+import pandas as pd
+from sklearn.pipeline import Pipeline
+
+from src import config
+
+MODEL_NAMES = ("lr", "rf", "xgb")
+
+# Không gian tìm kiếm cho RandomizedSearchCV (M5). Tiền tố "model__" = bước "model" trong Pipeline.
+PARAM_SPACES = {
+    "lr": {"model__C": [0.01, 0.1, 1, 10]},
+    "rf": {
+        "model__n_estimators": [200, 400],
+        "model__max_depth": [None, 10, 20],
+        "model__min_samples_leaf": [1, 3, 5],
+    },
+    "xgb": {
+        "model__n_estimators": [200, 400],
+        "model__max_depth": [3, 5, 7],
+        "model__learning_rate": [0.03, 0.1],
+        "model__subsample": [0.8, 1.0],
+    },
+}
+
+
+class ModelTrainer:
+    """Dựng, huấn luyện, tinh chỉnh và lưu các Pipeline."""
+
+    def __init__(self, random_state: int = config.RANDOM_STATE):
+        self.random_state = random_state
+        self.cv_scores: dict[str, float] = {}   # điểm CV tốt nhất của từng mô hình, dùng ở select_best()
+
+    def build_pipeline(self, name: str, y_train: pd.Series | None = None, balancing: str = "auto") -> Pipeline:
+        """Pipeline([("preprocessor", build_preprocessor()), ("model", <mô hình>)]).
+
+        balancing:
+        - "none" : không xử lý mất cân bằng
+        - "auto" : lr, rf dùng class_weight="balanced"; xgb dùng scale_pos_weight = (số mẫu 0) / (số mẫu 1)
+        (M2: viết cho "lr" trước · M3: thêm "rf", "xgb")
+        """
+        raise NotImplementedError("TODO (Mạnh, M2–M3)")
+
+    def train(self, name: str, X: pd.DataFrame, y: pd.Series) -> Pipeline:
+        """Huấn luyện với tham số mặc định (bản đầu ở M2, M3)."""
+        raise NotImplementedError("TODO (Mạnh, M2–M3)")
+
+    def imbalance_experiment(self, X: pd.DataFrame, y: pd.Series) -> pd.DataFrame:
+        """M4: so sánh có / không xử lý mất cân bằng bằng cross_validate (StratifiedKFold 5) trên tập train.
+
+        Trả về DataFrame cột: model, balancing ("none" / "auto"), recall, precision, f1, roc_auc, pr_auc
+        train.py lưu ra config.IMBALANCE_EXPERIMENT_CSV. Vũ hiển thị ở trang 2 (V5).
+        """
+        raise NotImplementedError("TODO (Mạnh, M4)")
+
+    def tune(self, name: str, X: pd.DataFrame, y: pd.Series, n_iter: int = 20) -> Pipeline:
+        """M5: RandomizedSearchCV với PARAM_SPACES[name].
+
+        - cv = StratifiedKFold(5, shuffle=True, random_state=self.random_state)
+        - scoring = "recall" hoặc "f1" (ghi lựa chọn vào sheet Quy ước)
+        - Lưu best_score_ vào self.cv_scores[name], trả về best_estimator_.
+        """
+        raise NotImplementedError("TODO (Mạnh, M5)")
+
+    def select_best(self) -> str:
+        """M6: chọn mô hình theo self.cv_scores (điểm CV trên train, KHÔNG chọn theo tập test)."""
+        raise NotImplementedError("TODO (Mạnh, M6)")
+
+    @staticmethod
+    def save(pipeline: Pipeline, path) -> None:
+        """joblib.dump(pipeline, path). Tạo thư mục nếu chưa có."""
+        raise NotImplementedError("TODO (Mạnh, M2)")
