@@ -2,10 +2,11 @@
 Giải thích mô hình bằng SHAP.
 
 Phụ trách : Linh
-Việc      : L3 (Ngày 2) giải thích một sinh viên + toàn cục
-Tiên quyết: M2 (LinearExplainer cho Logistic Regression) và M3 (TreeExplainer cho RF, XGBoost)
-Mở khóa   : L4, T4
+Việc      : L3 (Ngày 2) giải thích một sinh viên + toàn cục · L5 (Ngày 3) tạo bảng feature importance
+Tiên quyết: L3 cần M2/M3; L5 cần L2 và L3
+Mở khóa   : L4, T4, M6
 Phục vụ   : tính năng 5 (giải thích một sinh viên), tính năng 6 (yếu tố chính), tính năng 7 (yếu tố chung)
+Đầu ra    : results/feature_importance.csv (L5)
 
 Quy ước:
 - Lớp dương 1 = Dropout (Bỏ học), theo sheet "Quy ước".
@@ -280,7 +281,136 @@ class Explainer:
         return result.sort_values("shap_mean_abs", ascending=False, kind="stable").reset_index(drop=True)
 
 
-def build_feature_importance_table(rf_pipeline: Pipeline, lr_pipeline: Pipeline,
-                                   shap_importance: pd.DataFrame) -> pd.DataFrame:
-    """L5 (Ngày 3): ghép RF importance, SHAP và hệ số LR vào bảng kết quả chung."""
-    raise NotImplementedError("TODO (Linh, L5 - Ngày 3)")
+def build_feature_importance_table(
+    rf_pipeline: Pipeline,
+    lr_pipeline: Pipeline,
+    shap_importance: pd.DataFrame,
+) -> pd.DataFrame:
+    """L5 (Ngày 3): ghép RF importance, SHAP và hệ số LR thành bảng 32 đặc trưng.
+
+    RF và LR làm việc trên các cột sau ColumnTransformer/One-Hot. Hàm ánh xạ
+    các cột đã biến đổi về FEATURE_COLS:
+    - rf_importance: cộng feature_importances_ của các cột One-Hot cùng nguồn;
+    - shap_mean_abs: nhận mean(|SHAP|) đã được Explainer.global_importance gộp;
+    - lr_coef: với cột chỉ có một biến đổi, giữ nguyên hệ số; với One-Hot, lấy
+      hệ số có trị tuyệt đối lớn nhất và giữ dấu để đại diện cho mức tác động
+      mạnh nhất của các nhóm giá trị. Đây là tóm tắt theo feature, không phải
+      một hệ số tuyến tính duy nhất cho mọi category của biến phân loại.
+
+    Đầu ra có đúng các cột: feature, rf_importance, shap_mean_abs, lr_coef.
+    """
+    from src.preprocessor import FEATURE_COLS
+
+    def _validate_pipeline(pipeline: Pipeline, name: str):
+        if not hasattr(pipeline, "named_steps") or not {"preprocessor", "model"}.issubset(pipeline.named_steps):
+            raise TypeError(f"{name}_pipeline phải có các bước 'preprocessor' và 'model'.")
+        preprocessor = pipeline.named_steps["preprocessor"]
+        model = pipeline.named_steps["model"]
+        try:
+            transformed_names = [str(value) for value in preprocessor.get_feature_names_out()]
+        except Exception as exc:
+            raise ValueError(f"{name}_pipeline.preprocessor phải hỗ trợ get_feature_names_out().") from exc
+        if not transformed_names:
+            raise ValueError(f"{name}_pipeline không có đặc trưng sau tiền xử lý.")
+        return model, transformed_names
+
+    def _group_indices(transformed_names: list[str]) -> dict[str, list[int]]:
+        groups = {name: [] for name in FEATURE_COLS}
+        candidates = sorted(FEATURE_COLS, key=len, reverse=True)
+        for index, transformed_name in enumerate(transformed_names):
+            cleaned = transformed_name.split("__")[-1]
+            matched = next(
+                (feature for feature in candidates
+                 if cleaned == feature or cleaned.startswith(feature + "_")),
+                None,
+            )
+            if matched is None:
+                raise ValueError(
+                    f"Không ánh xạ được đặc trưng sau biến đổi '{transformed_name}' về FEATURE_COLS."
+                )
+            groups[matched].append(index)
+        empty = [name for name, indices in groups.items() if not indices]
+        if empty:
+            raise ValueError(f"Các đặc trưng không có cột sau tiền xử lý: {empty}.")
+        return groups
+
+    rf_model, rf_names = _validate_pipeline(rf_pipeline, "rf")
+    lr_model, lr_names = _validate_pipeline(lr_pipeline, "lr")
+
+    if not hasattr(rf_model, "feature_importances_"):
+        raise TypeError("Mô hình trong rf_pipeline phải có feature_importances_ (Random Forest).")
+    rf_values = np.asarray(rf_model.feature_importances_, dtype=float).reshape(-1)
+    if rf_values.size != len(rf_names):
+        raise ValueError(
+            f"RF có {rf_values.size} importance nhưng preprocessor trả {len(rf_names)} tên đặc trưng."
+        )
+    if not np.isfinite(rf_values).all() or (rf_values < 0).any():
+        raise ValueError("rf_importance phải là các số hữu hạn không âm.")
+
+    if not hasattr(lr_model, "coef_"):
+        raise TypeError("Mô hình trong lr_pipeline phải có coef_ (Logistic Regression).")
+    coefficients = np.asarray(lr_model.coef_, dtype=float)
+    classes = np.asarray(getattr(lr_model, "classes_", []))
+    if coefficients.ndim != 2 or coefficients.shape[1] != len(lr_names):
+        raise ValueError(
+            f"LR coef_ có shape {coefficients.shape}, không khớp {len(lr_names)} đặc trưng sau tiền xử lý."
+        )
+    if not np.isfinite(coefficients).all():
+        raise ValueError("lr_coef chứa NaN hoặc giá trị vô hạn.")
+    if classes.size == 2 and coefficients.shape[0] == 1:
+        if classes[1] != 1:
+            raise ValueError(f"Hệ số Logistic Regression không hướng tới lớp Dropout=1; classes_={classes.tolist()}.")
+        lr_values = coefficients[0]
+    elif coefficients.shape[0] == classes.size and 1 in classes:
+        lr_values = coefficients[int(np.flatnonzero(classes == 1)[0])]
+    else:
+        raise ValueError(
+            f"Không xác định được hàng coef_ cho lớp Dropout=1; classes_={classes.tolist()}, "
+            f"coef_.shape={coefficients.shape}."
+        )
+
+    rf_groups = _group_indices(rf_names)
+    lr_groups = _group_indices(lr_names)
+    rf_by_feature = {
+        feature: float(rf_values[indices].sum())
+        for feature, indices in rf_groups.items()
+    }
+    lr_by_feature = {}
+    for feature, indices in lr_groups.items():
+        group_coefficients = lr_values[indices]
+        # Với One-Hot, mỗi category có một hệ số riêng; lấy hệ số có |coef| lớn nhất
+        # và giữ dấu để bảng vẫn thể hiện chiều tác động của category nổi bật nhất.
+        strongest_index = int(np.argmax(np.abs(group_coefficients)))
+        lr_by_feature[feature] = float(group_coefficients[strongest_index])
+
+    required_shap_columns = {"feature", "shap_mean_abs"}
+    if not isinstance(shap_importance, pd.DataFrame):
+        raise TypeError("shap_importance phải là pandas.DataFrame từ Explainer.global_importance().")
+    missing_columns = required_shap_columns - set(shap_importance.columns)
+    if missing_columns:
+        raise ValueError(f"shap_importance thiếu cột: {sorted(missing_columns)}.")
+    shap_frame = shap_importance.loc[:, ["feature", "shap_mean_abs"]].copy()
+    if shap_frame["feature"].duplicated().any():
+        duplicates = shap_frame.loc[shap_frame["feature"].duplicated(), "feature"].tolist()
+        raise ValueError(f"shap_importance có feature trùng lặp: {duplicates}.")
+    shap_frame["feature"] = shap_frame["feature"].astype(str)
+    shap_features = set(shap_frame["feature"])
+    expected_features = set(FEATURE_COLS)
+    if shap_features != expected_features:
+        raise ValueError(
+            "shap_importance phải chứa đúng FEATURE_COLS; "
+            f"thiếu={sorted(expected_features - shap_features)}, "
+            f"thừa={sorted(shap_features - expected_features)}."
+        )
+    shap_values = pd.to_numeric(shap_frame["shap_mean_abs"], errors="coerce").to_numpy(dtype=float)
+    if not np.isfinite(shap_values).all() or (shap_values < 0).any():
+        raise ValueError("shap_mean_abs phải là các số hữu hạn không âm.")
+    shap_by_feature = dict(zip(shap_frame["feature"], shap_values))
+
+    table = pd.DataFrame({
+        "feature": FEATURE_COLS,
+        "rf_importance": [rf_by_feature[name] for name in FEATURE_COLS],
+        "shap_mean_abs": [float(shap_by_feature[name]) for name in FEATURE_COLS],
+        "lr_coef": [lr_by_feature[name] for name in FEATURE_COLS],
+    })
+    return table.sort_values("rf_importance", ascending=False, kind="stable").reset_index(drop=True)
