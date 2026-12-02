@@ -18,7 +18,8 @@ import joblib
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.metrics import fbeta_score, make_scorer
+from sklearn.model_selection import ParameterGrid, RandomizedSearchCV, StratifiedKFold, cross_validate
 from sklearn.pipeline import Pipeline
 
 from src import config
@@ -26,6 +27,13 @@ from src.preprocessor import build_preprocessor, check_columns
 from xgboost import XGBClassifier
 
 MODEL_NAMES = ("lr", "rf", "xgb")
+
+
+def selection_scorer(metric: str = config.SELECTION_METRIC):
+    """Scorer cho M5, M6. sklearn không có sẵn "f2" nên tự tạo F-beta; các chỉ số khác dùng tên có sẵn."""
+    if metric == "f2":
+        return make_scorer(fbeta_score, beta=config.F_BETA)
+    return metric   # vd "f1", "recall"
 
 # Không gian tìm kiếm cho RandomizedSearchCV (M5). Tiền tố "model__" = bước "model" trong Pipeline.
 PARAM_SPACES = {
@@ -50,6 +58,7 @@ class ModelTrainer:
     def __init__(self, random_state: int = config.RANDOM_STATE):
         self.random_state = random_state
         self.cv_scores: dict[str, float] = {}   # điểm CV tốt nhất của từng mô hình, dùng ở select_best()
+        self.best_params: dict[str, dict] = {}  # bộ tham số tốt nhất của từng mô hình (M5)
 
     def build_pipeline(self, name: str, y_train: pd.Series | None = None, balancing: str = "auto") -> Pipeline:
         """Pipeline([("preprocessor", build_preprocessor()), ("model", <mô hình>)]).
@@ -133,10 +142,29 @@ class ModelTrainer:
         """M5: RandomizedSearchCV với PARAM_SPACES[name].
 
         - cv = StratifiedKFold(5, shuffle=True, random_state=self.random_state)
-        - scoring = "recall" hoặc "f1" (ghi lựa chọn vào sheet Quy ước)
+        - scoring = config.SELECTION_METRIC (nhóm chọn "f2": recall nặng gấp đôi precision, ghi ở sheet Quy ước)
         - Lưu best_score_ vào self.cv_scores[name], trả về best_estimator_.
+
+        Dùng cách cân bằng đã chọn ở M4 ("auto"). Nếu không gian tham số có ít tổ hợp hơn n_iter
+        (vd lr chỉ có 4 giá trị C) thì thử hết các tổ hợp. best_estimator_ đã được fit lại trên TOÀN BỘ X.
         """
-        raise NotImplementedError("TODO (Mạnh, M5)")
+        check_columns(X)
+        space = PARAM_SPACES[name]
+        n_candidates = min(n_iter, len(ParameterGrid(space)))
+        search = RandomizedSearchCV(
+            estimator=self.build_pipeline(name, y_train=y, balancing="auto"),
+            param_distributions=space,
+            n_iter=n_candidates,
+            scoring=selection_scorer(),
+            cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=self.random_state),
+            refit=True,
+            random_state=self.random_state,
+            n_jobs=1,
+        )
+        search.fit(X, y)
+        self.cv_scores[name] = float(search.best_score_)
+        self.best_params[name] = search.best_params_
+        return search.best_estimator_
 
     def select_best(self) -> str:
         """M6: chọn mô hình theo self.cv_scores (điểm CV trên train, KHÔNG chọn theo tập test)."""

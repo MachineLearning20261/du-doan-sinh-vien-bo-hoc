@@ -45,3 +45,10 @@ FIGURES_DIR = RESULTS_DIR / "figures"
 DEFAULT_DECISION_THRESHOLD = 0.5   # ngưỡng mặc định để tính metrics.json
 RISK_LOW_MAX = 0.30                # p < 0.30          -> Thấp
 RISK_MEDIUM_MAX = 0.60             # 0.30 <= p < 0.60  -> Trung bình, p >= 0.60 -> Cao
+
+# ---------- Chọn mô hình ----------
+# M5 (tinh chỉnh) và M6 (chọn mô hình) tối ưu chỉ số này. "f2" = F-beta với beta = 2: recall nặng gấp đôi precision
+# -> ưu tiên không bỏ sót SV có nguy cơ, nhưng vẫn phạt mô hình cảnh báo tràn lan. Khớp sheet Quy ước.
+# Ngưỡng quyết định vẫn chỉnh thêm được ở trang 3 (tính năng 3).
+SELECTION_METRIC = "f2"
+F_BETA = 2
