@@ -103,10 +103,10 @@ st.markdown(
 left, right = st.columns([2, 1], vertical_alignment="center")
 uploaded = left.file_uploader("File CSV", type="csv", label_visibility="collapsed")
 if config.DEMO_BATCH_CSV.exists():
-    if right.button("Dùng file mẫu", icon=":material/description:", use_container_width=True):
+    if right.button("Dùng file mẫu", icon=":material/description:", width="stretch"):
         st.session_state["batch_use_demo"] = True
     right.download_button("Tải file mẫu", config.DEMO_BATCH_CSV.read_bytes(), file_name="demo_batch.csv",
-                          mime="text/csv", icon=":material/download:", use_container_width=True)
+                          mime="text/csv", icon=":material/download:", width="stretch")
 
 if uploaded is not None:
     source, source_name = uploaded, uploaded.name
@@ -161,7 +161,6 @@ shown = result[result["muc_rui_ro"].isin(levels)].rename(columns=DISPLAY_COLS)
 st.dataframe(
     shown,
     hide_index=True,
-    use_container_width=True,
     column_config={
         "Xác suất bỏ học": st.column_config.ProgressColumn(min_value=0.0, max_value=1.0, format="percent"),
         "Yếu tố làm tăng nguy cơ": st.column_config.TextColumn(width="large"),
