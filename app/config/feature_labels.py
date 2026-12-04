@@ -7,58 +7,70 @@ Tiên quyết: T1
 Mở khóa   : D2, D3, T2, V4
 Phục vụ   : tính năng 1, 4 (form nhập), 6, 7. Chỉ dùng để HIỂN THỊ, code vẫn dùng tên cột gốc tiếng Anh.
 Nguồn     : Bảng mô tả biến của UCI (dataset id 697), mã gốc, khớp data/raw/dataset.csv (37 cột).
-Lưu ý     : FEATURE_GROUPS phủ đủ 36 cột đặc trưng của CSV (trừ Target), gồm cả 32 cột mô hình dùng
-            (src.preprocessor.FEATURE_COLS). CODE_MAPS phủ mọi mã xuất hiện trong CSV.
+Lưu ý     : FEATURE_GROUPS = đúng 32 cột mô hình dùng (src.preprocessor.FEATURE_COLS), chia 3 nhóm và
+            đặt tên theo slide đề xuất (trang 24–27); 2 cột "số môn được công nhận" không có trong slide
+            nhưng mô hình có dùng. OTHER_LABELS = 4 cột còn lại của CSV, mô hình KHÔNG dùng: chỉ để hiển thị
+            ở trang 1, không đưa lên form. CODE_MAPS phủ mọi mã xuất hiện trong CSV.
             Tên các mức trình độ học vấn khớp ghi chú QUALIFICATION_LEVEL trong src/preprocessor.py.
 """
 
-# Nhóm đặc trưng -> {tên cột gốc: tên tiếng Việt}. Thứ tự ở đây là thứ tự hiện trên form.
+# Nhóm đặc trưng -> {tên cột gốc: tên tiếng Việt}. Thứ tự ở đây là thứ tự hiện trên form (theo slide).
 FEATURE_GROUPS: dict[str, dict[str, str]] = {
     "Học tập và quá trình đào tạo": {
+        # Trước khi nhập học
         "Previous qualification": "Trình độ học vấn trước đó",
-        "Previous qualification (grade)": "Điểm trình độ trước đó (thang 200)",
-        "Admission grade": "Điểm xét tuyển (thang 200)",
+        "Previous qualification (grade)": "Điểm số học vấn trước đó (thang 200)",
+        "Admission grade": "Điểm xét tuyển đầu vào (thang 200)",
         "Application mode": "Phương thức nộp hồ sơ",
         "Application order": "Thứ tự nguyện vọng",
         "Course": "Chuyên ngành đăng ký",
-        "Daytime/evening attendance": "Học ban ngày / buổi tối",
-        "Curricular units 1st sem (credited)": "HK1 · số môn được công nhận",
+        # Kết quả học kỳ 1 và 2
         "Curricular units 1st sem (enrolled)": "HK1 · số môn đăng ký",
-        "Curricular units 1st sem (evaluations)": "HK1 · số môn tham gia đánh giá",
-        "Curricular units 1st sem (approved)": "HK1 · số môn qua",
+        "Curricular units 1st sem (evaluations)": "HK1 · số môn tham gia thi",
+        "Curricular units 1st sem (approved)": "HK1 · số môn qua (tích lũy)",
         "Curricular units 1st sem (grade)": "HK1 · điểm trung bình (thang 20)",
-        "Curricular units 1st sem (without evaluations)": "HK1 · số môn không có đánh giá",
-        "Curricular units 2nd sem (credited)": "HK2 · số môn được công nhận",
+        "Curricular units 1st sem (without evaluations)": "HK1 · số môn không qua đánh giá",
+        "Curricular units 1st sem (credited)": "HK1 · số môn được công nhận",
         "Curricular units 2nd sem (enrolled)": "HK2 · số môn đăng ký",
-        "Curricular units 2nd sem (evaluations)": "HK2 · số môn tham gia đánh giá",
-        "Curricular units 2nd sem (approved)": "HK2 · số môn qua",
+        "Curricular units 2nd sem (evaluations)": "HK2 · số môn tham gia thi",
+        "Curricular units 2nd sem (approved)": "HK2 · số môn qua (tích lũy)",
         "Curricular units 2nd sem (grade)": "HK2 · điểm trung bình (thang 20)",
-        "Curricular units 2nd sem (without evaluations)": "HK2 · số môn không có đánh giá",
+        "Curricular units 2nd sem (without evaluations)": "HK2 · số môn không qua đánh giá",
+        "Curricular units 2nd sem (credited)": "HK2 · số môn được công nhận",
     },
     "Nhân khẩu học và cá nhân": {
         "Gender": "Giới tính",
-        "Age at enrollment": "Tuổi lúc nhập học",
-        "Marital status": "Tình trạng hôn nhân",
+        "Age at enrollment": "Độ tuổi lúc nhập học",
         "Nacionality": "Quốc tịch",
         "International": "Sinh viên quốc tế",
         "Educational special needs": "Nhu cầu giáo dục đặc biệt",
     },
-    "Kinh tế – xã hội": {
+    "Tình trạng kinh tế – xã hội": {
         "Mother's qualification": "Trình độ học vấn của mẹ",
         "Father's qualification": "Trình độ học vấn của bố",
         "Mother's occupation": "Nghề nghiệp của mẹ",
         "Father's occupation": "Nghề nghiệp của bố",
         "Displaced": "Sống xa nhà",
-        "Debtor": "Đang nợ",
+        # Slide gọi là "Tình trạng nợ học phí"; giữ tên này để Có/Không không bị hiểu ngược (1 = đã đóng đủ)
         "Tuition fees up to date": "Đóng học phí đúng hạn",
-        "Scholarship holder": "Có học bổng",
         "Unemployment rate": "Tỷ lệ thất nghiệp (%)",
         "Inflation rate": "Tỷ lệ lạm phát (%)",
         "GDP": "Tăng trưởng GDP",
     },
 }
 
-FEATURE_LABELS: dict[str, str] = {col: vi for group in FEATURE_GROUPS.values() for col, vi in group.items()}
+# Có trong CSV nhưng không có trong slide và mô hình không dùng (preprocessor bỏ qua). Chỉ hiển thị ở trang 1.
+OTHER_LABELS: dict[str, str] = {
+    "Marital status": "Tình trạng hôn nhân",
+    "Daytime/evening attendance": "Học ban ngày / buổi tối",
+    "Scholarship holder": "Có học bổng",
+    "Debtor": "Đang nợ",
+}
+
+FEATURE_LABELS: dict[str, str] = {
+    **{col: vi for group in FEATURE_GROUPS.values() for col, vi in group.items()},
+    **OTHER_LABELS,
+}
 
 _YES_NO = {1: "Có", 0: "Không"}
 
