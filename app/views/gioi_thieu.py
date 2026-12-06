@@ -11,7 +11,7 @@ st.caption("IT3190 Nhập môn Học máy và Khai phá dữ liệu · Nhóm 11 
 
 c1, c2, c3 = st.columns(3)
 c1.metric("Sinh viên", "4.424")
-c2.metric("Đặc trưng", "34")
+c2.metric("Đặc trưng", "36", help="Mô hình sử dụng 32 đặc trưng thuộc 3 nhóm")
 c3.metric("Mô hình so sánh", "3")
 
 st.markdown("""
