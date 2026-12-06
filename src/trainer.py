@@ -167,8 +167,19 @@ class ModelTrainer:
         return search.best_estimator_
 
     def select_best(self) -> str:
-        """M6: chọn mô hình theo self.cv_scores (điểm CV trên train, KHÔNG chọn theo tập test)."""
-        raise NotImplementedError("TODO (Mạnh, M6)")
+        """M6: chọn mô hình theo self.cv_scores (điểm CV trên train, KHÔNG chọn theo tập test).
+
+        - Điểm = best_score_ của tune() (CV F2 trung bình 5 fold), nên phải gọi tune() trước.
+        - Bằng điểm thì giữ mô hình đứng trước trong MODEL_NAMES (lr -> rf -> xgb: đơn giản hơn trước).
+        - In bảng xếp hạng để đối chiếu với log và báo cáo.
+        """
+        if not self.cv_scores:
+            raise RuntimeError("Chưa có điểm CV. Gọi tune() cho các mô hình trước khi select_best().")
+        ranking = sorted(self.cv_scores.items(), key=lambda kv: (-kv[1], MODEL_NAMES.index(kv[0])))
+        print(f"Xếp hạng theo CV {config.SELECTION_METRIC.upper()} (trên train):")
+        for rank, (name, score) in enumerate(ranking, start=1):
+            print(f"  {rank}. {name:<4} {score:.4f}  {self.best_params.get(name, {})}")
+        return ranking[0][0]
 
     @staticmethod
     def save(pipeline: Pipeline, path) -> None:
