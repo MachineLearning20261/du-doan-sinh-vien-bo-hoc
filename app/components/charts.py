@@ -7,6 +7,7 @@ Tiên quyết: T1
 Mở khóa   : V2, V3, V4, T3 (gauge_chart), T4 (shap_waterfall_chart)
 Phục vụ   : tính năng 2, 3, 4, 5, 6, 7
 Quy ước   : Màu thống nhất: bỏ học = cam/đỏ, không bỏ học = xanh lá/xanh ngọc. Nhãn trục bằng tiếng Việt.
+            Số viết kiểu Việt: dấu phẩy thập phân (0,836 · 84,5%), cả trong biểu đồ lẫn câu chữ (fmt_num, fmt_pct).
 
 File này là "bộ nhận diện" chung của app. Trang nào cần màu, tên mô hình hay cách hiện giá trị
 một đặc trưng thì import từ đây, KHÔNG tự định nghĩa lại:
@@ -14,9 +15,10 @@ một đặc trưng thì import từ đây, KHÔNG tự định nghĩa lại:
     from components.charts import COLOR_DROPOUT, CLASS_COLORS, RISK_COLORS, model_name, feature_text
 
 Bảng màu, tên, định dạng ......... COLOR_*, CLASS_COLORS, RISK_COLORS, MODEL_COLORS, model_name,
-                                   format_value, feature_text
+                                   best_model_key, format_value, feature_text, fmt_num, fmt_pct,
+                                   HIGHLIGHT_GOOD, HIGHLIGHT_ATTENTION (tô ô bảng)
 Trang 2 (Vũ) ..................... confusion_matrix_chart, roc_chart, pr_chart, imbalance_chart
-Trang 3 (Vũ) ..................... confusion_matrix_chart, probability_histogram
+Trang 3 (Vũ) ..................... confusion_matrix_chart, probability_histogram, threshold_chart
 Trang 4, 5 (Tiến) ................ gauge_chart, shap_waterfall_chart, feature_text
 Trang 6 (Dũng) ................... RISK_COLORS, feature_text
 Trang 7 (Vũ) ..................... horizontal_bar
@@ -60,6 +62,26 @@ def model_name(key: str) -> str:
     return config.MODEL_DISPLAY_NAMES.get(key, key)
 
 
+_MODEL_KEYS = {"LogisticRegression": "lr", "RandomForestClassifier": "rf", "XGBClassifier": "xgb"}
+
+
+def best_model_key(predictor) -> str | None:
+    """Khóa "lr"/"rf"/"xgb" của mô hình app đang dùng (best_model.joblib), None nếu là mô hình giả / không rõ."""
+    if predictor is None:
+        return None
+    return _MODEL_KEYS.get(type(predictor.pipeline.named_steps["model"]).__name__)
+
+
+def fmt_num(x: float, digits: int = 3, signed: bool = False) -> str:
+    """0.8362 -> '0,836' (dấu phẩy thập phân). signed=True -> '+0,836'."""
+    return f"{x:{'+' if signed else ''}.{digits}f}".replace(".", ",")
+
+
+def fmt_pct(x: float, digits: int = 1) -> str:
+    """0.3214 -> '32,1%' (dấu phẩy thập phân, giống trang 1)."""
+    return f"{x:.{digits}%}".replace(".", ",")
+
+
 def risk_level(p: float) -> str:
     """Mức rủi ro theo ngưỡng trong src/config.py (cùng quy tắc với DropoutPredictor.risk_level)."""
     if p < config.RISK_LOW_MAX:
@@ -84,7 +106,7 @@ def format_value(col: str, value) -> str:
             return str(value)
     if isinstance(value, (int, float, np.integer, np.floating)):
         v = float(value)
-        return str(int(v)) if v.is_integer() else f"{v:.2f}".rstrip("0").rstrip(".")
+        return str(int(v)) if v.is_integer() else f"{v:.2f}".rstrip("0").rstrip(".").replace(".", ",")
     return str(value)
 
 
@@ -94,15 +116,23 @@ def feature_text(col: str, value) -> str:
 
 
 def _style(fig: go.Figure, title: str = "", height: int = 420, **layout) -> go.Figure:
-    """Khung chung cho mọi biểu đồ: cùng font, nền, lề, chú thích. layout=... ghi đè mặc định (vd margin)."""
+    """Khung chung cho mọi biểu đồ: cùng font, nền, lề, chú thích. layout=... ghi đè mặc định (vd margin).
+
+    Bố cục từ trên xuống: tiêu đề (hàng riêng, sát mép trên) -> chú thích (ngay trên vùng vẽ, căn trái) -> vùng vẽ.
+    Chú thích dài tự xuống dòng và lớn dần lên phía trên, nên lề trên chừa đủ chỗ để không đè lên tiêu đề.
+    """
+    has_legend = layout.get("showlegend", True)
+    top = (40 if title else 10) + (70 if has_legend else 0)
     base = dict(
-        title=dict(text=title, x=0, xanchor="left", font=dict(size=16)) if title else None,
+        title=dict(text=title, x=0, xanchor="left", y=1, yref="container", yanchor="top", pad=dict(t=12),
+                   font=dict(size=16)) if title else None,
         template="plotly_white",
         font=FONT,
-        height=height,
-        margin=dict(l=10, r=10, t=60 if title else 30, b=10),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None),
+        height=height + (40 if has_legend else 0),
+        margin=dict(l=10, r=10, t=top, b=10),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, title=None),
         hoverlabel=dict(font=FONT),
+        separators=",.",   # dấu phẩy thập phân, dấu chấm phân cách nghìn (kiểu Việt)
     )
     fig.update_layout(**{**base, **layout})
     return fig
@@ -114,9 +144,12 @@ def _rgba(hex_color: str, alpha: float) -> str:
     return f"rgba({r},{g},{b},{alpha})"
 
 
-def _pct(x: float, digits: int = 1) -> str:
-    """0.3214 -> '32,1%' (dấu phẩy thập phân, giống trang 1)."""
-    return f"{x:.{digits}%}".replace(".", ",")
+_pct = fmt_pct   # tên cũ dùng trong file này
+
+
+# CSS tô ô trong st.dataframe(... .style): ô tốt nhất (xanh) và ô cần chú ý (cam)
+HIGHLIGHT_GOOD = f"font-weight:700; background-color:{_rgba(COLOR_STAY, 0.18)}"
+HIGHLIGHT_ATTENTION = f"font-weight:700; background-color:{_rgba(COLOR_DROPOUT, 0.14)}"
 
 
 # =====================================================================
@@ -145,13 +178,13 @@ def gauge_chart(p: float, title: str = "Xác suất bỏ học") -> go.Figure:
             threshold=dict(line=dict(color=RISK_COLORS[level], width=4), thickness=0.85, value=p * 100),
         ),
     ))
-    return _style(fig, height=300, margin=dict(l=30, r=30, t=80, b=10))
+    return _style(fig, height=300, margin=dict(l=30, r=30, t=80, b=10), showlegend=False)
 
 
 # =====================================================================
 # 3. Tính năng 2, 3 (Vũ): ma trận nhầm lẫn
 # =====================================================================
-_CM_NAMES = [["Đúng: không bỏ học", "Báo nhầm"], ["Bỏ lọt", "Bắt đúng"]]
+_CM_NAMES = [["Loại trừ đúng", "Báo nhầm"], ["Bỏ lọt", "Bắt đúng"]]
 
 
 def confusion_matrix_chart(cm: list[list[int]], title: str = "") -> go.Figure:
@@ -166,8 +199,8 @@ def confusion_matrix_chart(cm: list[list[int]], title: str = "") -> go.Figure:
     # Ô đúng > 0 (xanh), ô sai < 0 (cam đỏ). Ô sai thường chỉ 10–20% nên nhân 2.5 cho đủ đậm để nhìn thấy.
     signed = np.array([[row_share[0, 0], -min(1.0, 2.5 * row_share[0, 1])],
                        [-min(1.0, 2.5 * row_share[1, 0]), row_share[1, 1]]])
-    x = ["Dự đoán: Không bỏ học", "Dự đoán: Bỏ học"]
-    y = ["Thực tế: Không bỏ học", "Thực tế: Bỏ học"]
+    x = ["Dự đoán:<br>Không bỏ học", "Dự đoán:<br>Bỏ học"]   # <br> cho nhãn gọn, ô rộng hơn khi cột hẹp
+    y = ["Thực tế:<br>Không bỏ học", "Thực tế:<br>Bỏ học"]
     fig = go.Figure(go.Heatmap(
         z=signed, x=x, y=y, customdata=cm, hovertemplate="%{y}<br>%{x}<br>%{customdata:.0f} sinh viên<extra></extra>",
         colorscale=[[0, COLOR_DROPOUT], [0.5, "#FFFFFF"], [1, COLOR_STAY]], zmin=-1, zmax=1,
@@ -177,10 +210,11 @@ def confusion_matrix_chart(cm: list[list[int]], title: str = "") -> go.Figure:
         for j in range(2):
             fig.add_annotation(
                 x=x[j], y=y[i], showarrow=False, font=dict(size=14, color="#FFFFFF" if abs(signed[i, j]) > 0.55 else "#212529"),
-                text=f"<b style='font-size:20px'>{int(cm[i, j])}</b><br>{_CM_NAMES[i][j]}<br>{_pct(row_share[i, j])} của hàng",
+                text=f"<b style='font-size:20px'>{int(cm[i, j])}</b><br>{_CM_NAMES[i][j]}<br>{_pct(row_share[i, j])}",
             )
     fig.update_yaxes(autorange="reversed")
-    return _style(fig, title, height=380)
+    fig.update_xaxes(tickangle=0, automargin=True)
+    return _style(fig, title, height=380, showlegend=False)
 
 
 # =====================================================================
@@ -195,14 +229,14 @@ def roc_chart(curves: dict[str, pd.DataFrame]) -> go.Figure:
     for key, df in curves.items():
         auc = float(np.trapezoid(df["tpr"], df["fpr"]))
         fig.add_trace(go.Scatter(
-            x=df["fpr"], y=df["tpr"], mode="lines", name=f"{model_name(key)} (AUC = {auc:.3f})",
+            x=df["fpr"], y=df["tpr"], mode="lines", name=f"{model_name(key)} (AUC = {fmt_num(auc)})",
             line=dict(color=MODEL_COLORS.get(key), width=2.5),
             hovertemplate="Báo nhầm (FPR): %{x:.2f}<br>Bắt đúng (TPR): %{y:.2f}<extra>" + model_name(key) + "</extra>",
         ))
     fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", name="Đoán ngẫu nhiên",
                              line=dict(color=COLOR_MUTED, dash="dash"), hoverinfo="skip"))
-    fig.update_xaxes(title="Tỷ lệ báo nhầm (FPR)", range=[0, 1], constrain="domain")
-    fig.update_yaxes(title="Tỷ lệ bắt đúng – Recall (TPR)", range=[0, 1.02], scaleanchor="x", scaleratio=1)
+    fig.update_xaxes(title="Tỷ lệ báo nhầm (FPR)", range=[0, 1])
+    fig.update_yaxes(title="Tỷ lệ bắt đúng – Recall (TPR)", range=[0, 1.02])
     return _style(fig, "Đường ROC", height=480)
 
 
@@ -217,7 +251,7 @@ def pr_chart(curves: dict[str, pd.DataFrame], positive_rate: float | None = None
         r, p = df["recall"].to_numpy(), df["precision"].to_numpy()
         ap = float(-np.sum(np.diff(r) * p[:-1]))
         fig.add_trace(go.Scatter(
-            x=r, y=p, mode="lines", name=f"{model_name(key)} (AP = {ap:.3f})",
+            x=r, y=p, mode="lines", name=f"{model_name(key)} (AP = {fmt_num(ap)})",
             line=dict(color=MODEL_COLORS.get(key), width=2.5, shape="hv"),
             hovertemplate="Recall: %{x:.2f}<br>Precision: %{y:.2f}<extra>" + model_name(key) + "</extra>",
         ))
@@ -242,7 +276,7 @@ def imbalance_chart(df: pd.DataFrame, metric: str = "recall") -> go.Figure:
         part = df[df["balancing"] == balancing]
         fig.add_trace(go.Bar(
             x=[model_name(m) for m in part["model"]], y=part[metric], name=names[balancing],
-            marker_color=colors[balancing], text=[f"{v:.3f}" for v in part[metric]], textposition="outside",
+            marker_color=colors[balancing], text=[fmt_num(v) for v in part[metric]], textposition="outside",
             hovertemplate="%{x}<br>" + _METRIC_LABELS.get(metric, metric) + ": %{y:.4f}<extra>" + names[balancing] + "</extra>",
         ))
     fig.update_yaxes(title=_METRIC_LABELS.get(metric, metric) + " (CV 5-fold trên train)", range=[0, 1.05])
@@ -267,10 +301,44 @@ def probability_histogram(y_true, proba, threshold: float) -> go.Figure:
             hovertemplate="Xác suất %{x}<br>%{y} sinh viên<extra>" + name + "</extra>",
         ))
     fig.add_vline(x=threshold, line=dict(color="#212529", width=2, dash="dash"),
-                  annotation_text=f"Ngưỡng {threshold:.2f}", annotation_position="top")
+                  annotation_text=f"Ngưỡng {fmt_num(threshold, 2)}", annotation_position="top right", annotation_yanchor="top")
     fig.update_xaxes(title="Xác suất bỏ học mô hình dự đoán", range=[0, 1], tickformat=".0%")
     fig.update_yaxes(title="Số sinh viên")
     return _style(fig, "Phân bố xác suất theo nhãn thực tế", barmode="overlay")
+
+
+_THRESHOLD_LINES = {   # cột trong bảng Evaluator.metrics_by_threshold (+ f2) -> (tên, màu, kiểu nét)
+    "recall": ("Recall", COLOR_DROPOUT, "solid"),
+    "precision": ("Precision", COLOR_NEUTRAL, "solid"),
+    "f2": ("F2", "#8E6BBF", "solid"),
+    "f1": ("F1", COLOR_MUTED, "dot"),
+}
+
+
+def threshold_chart(table: pd.DataFrame, threshold: float, best_threshold: float | None = None) -> go.Figure:
+    """Recall, Precision, F1, F2 theo ngưỡng + đường dọc tại ngưỡng đang chọn. Tính năng 3.
+
+    table = Evaluator.metrics_by_threshold(...) (cột threshold, recall, precision, f1), có thể thêm cột f2.
+    best_threshold: đánh dấu ngưỡng cho F2 cao nhất (chấm tròn trên đường F2).
+    """
+    fig = go.Figure()
+    for col, (name, color, dash) in _THRESHOLD_LINES.items():
+        if col in table:
+            fig.add_trace(go.Scatter(
+                x=table["threshold"], y=table[col], mode="lines", name=name,
+                line=dict(color=color, width=2.5 if dash == "solid" else 2, dash=dash),
+                hovertemplate="Ngưỡng %{x:.2f}<br>" + name + ": %{y:.3f}<extra></extra>",
+            ))
+    if best_threshold is not None and "f2" in table:
+        row = table.loc[(table["threshold"] - best_threshold).abs().idxmin()]
+        fig.add_trace(go.Scatter(x=[row["threshold"]], y=[row["f2"]], mode="markers", name="F2 cao nhất",
+                                 marker=dict(color="#8E6BBF", size=11, line=dict(color="#FFFFFF", width=2)),
+                                 hovertemplate="F2 cao nhất tại ngưỡng %{x:.2f}: %{y:.3f}<extra></extra>"))
+    fig.add_vline(x=threshold, line=dict(color="#212529", width=2, dash="dash"),
+                  annotation_text=f"Đang chọn {fmt_num(threshold, 2)}", annotation_position="top right", annotation_yanchor="top")
+    fig.update_xaxes(title="Ngưỡng cảnh báo (xác suất ≥ ngưỡng → dự đoán Bỏ học)", range=[0, 1], tickformat=".0%")
+    fig.update_yaxes(title="Giá trị chỉ số", range=[0, 1.02])
+    return _style(fig, "Các chỉ số thay đổi theo ngưỡng")
 
 
 # =====================================================================
@@ -297,7 +365,7 @@ def horizontal_bar(df: pd.DataFrame, value_col: str, label_col: str, title: str 
         colors = COLOR_NEUTRAL
     fig = go.Figure(go.Bar(
         x=values, y=labels, orientation="h", marker_color=colors,
-        text=[f"{v:+.3f}" if signed else f"{v:.3f}" for v in values], textposition="outside", cliponaxis=False,
+        text=[fmt_num(v, 3, signed) for v in values], textposition="outside", cliponaxis=False,
         hovertemplate="%{y}: %{x:.4f}<extra></extra>",
     ))
     if signed:
@@ -342,7 +410,7 @@ def shap_waterfall_chart(explain_df: pd.DataFrame, base_value: float | None = No
         decreasing=dict(marker=dict(color=COLOR_STAY)),
         totals=dict(marker=dict(color=COLOR_NEUTRAL)),
         connector=dict(line=dict(color=COLOR_MUTED, width=1, dash="dot")),
-        text=[f"{v:+.2f}" if m == "relative" else "" for v, m in zip(x, measure)], textposition="outside",
+        text=[fmt_num(v, 2, True) if m == "relative" else "" for v, m in zip(x, measure)], textposition="outside",
         cliponaxis=False,
         hovertemplate="%{y}<br>Tác động: %{x:+.3f}<extra></extra>",
     ))
