@@ -9,7 +9,7 @@ scikit-learn==1.9.1
 xgboost==3.4.1
 
 # Các thư viện còn lại không ảnh hưởng tới file mô hình, giữ mức tối thiểu
-streamlit>=1.40
+streamlit>=1.50
 pandas>=2.0
 numpy>=1.24
 shap>=0.44

@@ -27,12 +27,14 @@ from src import config  # noqa: E402
 # File nào do việc nào tạo ra (khớp bảng phân việc)
 _PRODUCED_BY = {
     config.DATA_RAW: "T1 (Tiến) đưa dataset.csv lên repo",
+    config.TRAIN_CSV: "M1 (Mạnh) chạy DataLoader",
     config.TEST_CSV: "M1 (Mạnh) chạy DataLoader",
     config.METRICS_JSON: "L1 (Linh) chạy scripts/make_dummy_artifacts.py, sau đó train.py",
     config.TEST_PREDICTIONS_CSV: "L1 (Linh) chạy scripts/make_dummy_artifacts.py, sau đó train.py",
     config.FEATURE_IMPORTANCE_CSV: "L1 (Linh) chạy scripts/make_dummy_artifacts.py, sau đó train.py",
     config.IMBALANCE_EXPERIMENT_CSV: "M4 (Mạnh) thí nghiệm mất cân bằng",
     config.MODEL_FILES["dummy"]: "L1 (Linh) chạy scripts/make_dummy_artifacts.py",
+    config.MODEL_FILES["best"]: "M6 (Mạnh) chạy train.py để chốt mô hình",
 }
 
 
@@ -43,10 +45,11 @@ def _warn_missing(path: Path) -> None:
 @st.cache_data(show_spinner=False)
 def _read_csv(path: str, mtime: float, raw: bool = False) -> pd.DataFrame:
     if raw:
-        df = pd.read_csv(path, sep=None, engine="python")
-        df.columns = df.columns.str.strip()
-        return df
-    return pd.read_csv(path)
+        df = pd.read_csv(path, sep=None, engine="python", encoding="utf-8-sig")
+    else:
+        df = pd.read_csv(path, encoding="utf-8-sig")
+    df.columns = df.columns.astype(str).str.replace("\ufeff", "", regex=False).str.strip()
+    return df
 
 
 @st.cache_data(show_spinner=False)
@@ -64,6 +67,11 @@ def _load_csv(path: Path, raw: bool = False) -> pd.DataFrame | None:
 def load_raw_data() -> pd.DataFrame | None:
     """Dữ liệu gốc, nhãn 3 lớp. Dùng ở tính năng 1."""
     return _load_csv(config.DATA_RAW, raw=True)
+
+
+def load_train_set() -> pd.DataFrame | None:
+    """Tập train (nhãn 0/1). Dùng ở tính năng 4 để tính giá trị mặc định cho form nhập."""
+    return _load_csv(config.TRAIN_CSV)
 
 
 def load_test_set() -> pd.DataFrame | None:
