@@ -131,7 +131,9 @@ if imb is not None:
     st.info(
         f"**Kết luận:** xử lý mất cân bằng (LR, RF: class_weight=\"balanced\"; XGBoost: scale_pos_weight ≈ "
         f"{fmt_num((1 - y_true.mean()) / y_true.mean(), 1)}) làm Recall tăng {d_recall.min():.0f}–{d_recall.max():.0f} điểm phần trăm, "
-        "đổi lại Precision giảm nhẹ, F1 gần như giữ nguyên, ROC-AUC không đổi (vì AUC không phụ thuộc ngưỡng). "
+        "đổi lại Precision giảm khoảng 3,7–7,8 điểm phần trăm, trong khi F1 tăng nhẹ khoảng 0,3–1,1 điểm phần trăm. "
+        "ROC-AUC giảm rất ít, khoảng 0,0003–0,0020. Chỉ số này không phụ thuộc ngưỡng phân loại, "
+        "nhưng vẫn có thể thay đổi khi mô hình được huấn luyện theo các phương pháp xử lý mất cân bằng khác. "
         "Vì bài toán ưu tiên không bỏ lọt sinh viên bỏ học, nhóm chọn **có xử lý** cho cả 3 mô hình.",
         icon=":material/balance:",
     )
