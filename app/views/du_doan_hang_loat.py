@@ -6,7 +6,7 @@ Việc      : D3 (Ngày 2) upload và dự đoán · D4 (Ngày 3) hoàn thiện 
 Tiên quyết: D3 cần D1, L1 · D4 cần D3, L4 (DropoutPredictor.predict_batch)
 Mở khóa   : T5, V7
 Dùng      : utils.load_predictor(), config.ID_COL, config.DEMO_BATCH_CSV, config/feature_labels.py,
-            src.preprocessor.FEATURE_COLS (danh sách cột bắt buộc)
+            src.preprocessor.FEATURE_COLS (danh sách cột bắt buộc), components.charts (RISK_COLORS, feature_text)
 Đầu ra    : data/demo/demo_batch.csv (D4: 100 dòng lấy phân tầng từ tập test, bỏ cột Target, thêm cột MSSV giả)
 Lưu ý     : File mẫu chỉ 100 dòng vì SHAP của Random Forest mất ~96 giây cho cả tập test (885 dòng).
 """
@@ -15,6 +15,7 @@ import csv
 import pandas as pd
 import streamlit as st
 
+from components.charts import RISK_COLORS, RISK_LEVELS, feature_text
 from config.feature_labels import CODE_MAPS, label
 from src import config
 from src.preprocessor import FEATURE_COLS
@@ -22,7 +23,7 @@ from utils import load_predictor, page_header
 
 page_header("Dự đoán hàng loạt", "Tính năng 6", "Dũng", "D3, D4")
 
-RISK_ORDER = ["Cao", "Trung bình", "Thấp"]
+RISK_ORDER = list(reversed(RISK_LEVELS))   # Cao -> Thấp
 DISPLAY_COLS = {
     config.ID_COL: "MSSV",
     "xac_suat": "Xác suất bỏ học",
@@ -72,18 +73,17 @@ def unknown_codes(df: pd.DataFrame) -> dict[str, list[int]]:
 
 
 def factor_vi(text: str) -> str:
-    """'Course=171; Debtor=1' -> 'Chuyên ngành đăng ký: Thiết kế hoạt hình...; Đang nợ: Có'."""
+    """'Course=171; Tuition fees up to date=0' -> 'Chuyên ngành ... = Thiết kế hoạt hình; Đóng học phí đúng hạn = Không'."""
     parts = []
     for item in text.split("; "):
         col, sep, value = item.rpartition("=")
         if not sep:
             return text  # câu "Không có yếu tố ..." của explainer, giữ nguyên
-        codes = CODE_MAPS.get(col, {})
         try:
-            value = codes.get(int(float(value)), value)
+            value = float(value)
         except ValueError:
             pass
-        parts.append(f"{label(col)}: {value}")
+        parts.append(feature_text(col, value))  # cùng cách viết với trang 5
     return "; ".join(parts)
 
 
@@ -159,7 +159,7 @@ for col, level in zip(metric_cols[1:], RISK_ORDER):
 levels = st.pills("Lọc theo mức rủi ro", RISK_ORDER, selection_mode="multi", default=RISK_ORDER)
 shown = result[result["muc_rui_ro"].isin(levels)].rename(columns=DISPLAY_COLS)
 st.dataframe(
-    shown,
+    shown.style.map(lambda v: f"color: {RISK_COLORS.get(v, 'inherit')}; font-weight: 600", subset=["Mức rủi ro"]),
     hide_index=True,
     column_config={
         "Xác suất bỏ học": st.column_config.ProgressColumn(min_value=0.0, max_value=1.0, format="percent"),
